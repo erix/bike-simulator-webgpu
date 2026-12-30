@@ -14,6 +14,7 @@ import { makeHouses } from './buildings.js';
 import { makeCorvara } from './corvara.js';
 import { makeTrees, makeGrass } from './veg.js';
 import { makeCockpit } from './rider.js';
+import { makeAvatar } from './avatar.js';
 
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
 const say = async t => { $('msg').textContent = t; await new Promise(r => setTimeout(r, 20)); };
@@ -170,6 +171,12 @@ function follow() {
 const cockpit = makeCockpit(), mount = new THREE.Group();
 mount.add(cockpit); scene.add(mount);
 cockpit.traverse(o => { o.receiveShadow = false; });
+const avatar = await makeAvatar(scene);
+// two views, as in the Unreal version: following the rider, or through their eyes (?view=eyes, the button, or C)
+let eyes = q.get('view') === 'eyes';
+const FOLLOW = { behind: 3.7, high: 2.0, aside: 0.4, ahead: 4 }, EYES_FOV = 66, FOLLOW_FOV = 52;
+const bikeAt = new THREE.Vector3(), bikeTo = new THREE.Vector3();
+let rolled = 0;
 
 // Smooth edges, a touch of glow, then the film curve. Edges are smoothed within each frame (4x multisampling):
 // smoothing over several frames (?taa, with motion blur) made the forest flicker and left ghost trees in the sky.
@@ -211,23 +218,35 @@ function update(dt) {
     const slope = Math.atan(gradeAt(state.s) / 100), m = state.watts ? 83 : 83;
     const force = state.watts * 0.97 / Math.max(state.v, 2) - m * 9.81 * (Math.sin(slope) + 0.004 * Math.cos(slope)) - 0.5 * 1.03 * 0.32 * state.v ** 2;
     state.v = clamp(state.v + force / m * dt, 0, 19);
-    state.s += state.v * dt; crank += 82 / 60 * Math.PI * 2 * dt; time += dt;
+    state.s += state.v * dt; rolled += state.v * dt; crank += 82 / 60 * Math.PI * 2 * dt; time += dt;
     if (state.s > END) state.s = START;
   }
   const at = clamp(state.s - sec.offset, 0, sec.world.road.length - 18);
   sec.world.road.at(at, 1.7, here);
   sec.world.road.at(at + 17, 1.55, look);
   dir.subVectors(look, here).normalize();
-  camera.position.copy(here); camera.position.y += 1.55;
-  look.y += 1.0;
+  sec.world.road.at(at - 0.6, 1.7, bikeAt); sec.world.road.at(at + 0.6, 1.7, bikeTo);
+  sec.world.road.at(at, 1.7, avatar.group.position);
+  avatar.place(avatar.group.position, bikeTo.sub(bikeAt).add(avatar.group.position), crank, rolled);
+  const fov = eyes ? EYES_FOV : FOLLOW_FOV;
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (eyes) {
+    camera.position.copy(here); camera.position.y += 1.55;
+    look.y += 1.0;
+  } else {
+    sec.world.road.at(at - FOLLOW.behind, 1.7 + FOLLOW.aside, camera.position); camera.position.y += FOLLOW.high;
+    sec.world.road.at(at + FOLLOW.ahead, 1.55, look);
+    look.y += 0.95;
+  }
   camera.lookAt(look);
   mount.position.copy(camera.position); mount.quaternion.copy(camera.quaternion);
+  mount.visible = eyes; avatar.group.visible = !eyes;
   camera.rotateOnWorldAxis(camera.up, state.yaw);
   // ?az=150&el=6&fov=30 looks at a compass bearing instead, to study the scenery
   if (q.has('az')) {
     const a = q.get('az') * Math.PI / 180, e = (+q.get('el') || 6) * Math.PI / 180;
     camera.lookAt(look.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)).add(camera.position));
-    camera.fov = +q.get('fov') || 40; camera.updateProjectionMatrix(); mount.visible = false;
+    camera.fov = +q.get('fov') || 40; camera.updateProjectionMatrix(); mount.visible = avatar.group.visible = false;
   }
   cockpit.place(document.body.classList.contains('clean') ? 0.03 : 0.1, crank, state.playing ? 1 : 0);
   sun.target.position.copy(here).addScaledVector(dir.setY(0).normalize(), 22);
@@ -245,9 +264,12 @@ function hud() {
 }
 $('look').textContent = DAY ? 'Evening light' : 'Day light';
 $('look').onclick = () => { const u = new URL(location.href); if (DAY) u.searchParams.delete('look'); else u.searchParams.set('look', 'day'); u.searchParams.set('s', Math.round(state.s)); location.href = u; };
+const viewName = () => { $('view').textContent = eyes ? 'Follow rider' : 'First person'; };
+$('view').onclick = () => { eyes = !eyes; viewName(); update(0); };
+viewName();
 $('play').onclick = () => { state.playing = !state.playing; $('play').textContent = state.playing ? 'Pause' : 'Ride'; };
 $('watts').oninput = e => { state.watts = +e.target.value; $('wl').textContent = state.watts + ' W'; };
-addEventListener('keydown', e => { if (e.key === 'h') document.body.classList.toggle('clean'); if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowRight') state.s = Math.min(END, state.s + 100); if (e.key === 'ArrowLeft') state.s = Math.max(START, state.s - 100); });
+addEventListener('keydown', e => { if (e.key === 'c') $('view').click(); if (e.key === 'h') document.body.classList.toggle('clean'); if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowRight') state.s = Math.min(END, state.s + 100); if (e.key === 'ArrowLeft') state.s = Math.max(START, state.s - 100); });
 let drag = null;
 renderer.domElement.onpointerdown = e => drag = e.clientX;
 addEventListener('pointerup', () => drag = null);
