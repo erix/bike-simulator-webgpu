@@ -1,0 +1,3 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Current look and new look</title>
+<style>body{margin:0;padding:12px;background:#111;color:#eee;font:14px system-ui}h2{font-size:15px}div{display:grid;grid-template-columns:1fr 1fr;gap:8px}img{width:100%}figure{margin:0}</style>
+<script>for (const [s, km] of [[800, '0.8'], [1200, '1.2'], [1600, '1.6']]) document.write(`<h2>${km} km</h2><div><figure><img src="baseline/current-max_s${s}.jpg"><figcaption>Current ?max</figcaption></figure><figure><img src="baseline/new_s${s}.jpg"><figcaption>New (WebGPU)</figcaption></figure></div>`)</script>
