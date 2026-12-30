@@ -47,8 +47,8 @@ export function makeRoad(scene, world, tex) {
   };
   const posts = [], reflectors = [], rails = [], legs = [];
   for (const side of [-1, 1]) {
-    for (let at = 12 + 23 * 25; at < R.length - 12; at += 25) { R.at(at, side * 4.0, p); R.at(at + 1, side * 4.0, q); const a = Math.atan2(q.x - p.x, q.z - p.z); posts.push([p.x, p.y + 0.45, p.z, a]); reflectors.push([p.x, p.y + 0.82, p.z, a]); }
-    for (let at = 562; at < R.length - 4; at += 4) {
+    for (let at = world.info.village ? 587 : 12; at < R.length - 12; at += 25) { R.at(at, side * 4.0, p); R.at(at + 1, side * 4.0, q); const a = Math.atan2(q.x - p.x, q.z - p.z); posts.push([p.x, p.y + 0.45, p.z, a]); reflectors.push([p.x, p.y + 0.82, p.z, a]); }
+    for (let at = world.info.village ? 562 : 4; at < R.length - 4; at += 4) {
       R.at(at, side * 4.3, p); R.at(at, side * 10, q);
       if (p.y - world.height(q.x, -q.z) < 2.2) continue;
       R.at(at + 4, side * 4.3, q);

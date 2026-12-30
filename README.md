@@ -9,6 +9,14 @@ Run `./run.command`, then open http://localhost:8766. Compare with the current l
 Keys: space pauses, H hides the panels, arrows jump 100 m, drag to look around.
 Address options: `?s=1600` start point, `?still` paused, `?plain` no anti-aliasing or glow, `?taa` the old smoothing and motion blur, `?clear` the earlier cloudless sky, `?webgl` WebGL 2 instead of WebGPU, `?pr=1` lower resolution, `?exp=1.4` brighter.
 
+## The longer ride (in progress)
+
+The page now rides the whole Passo Campolongo leg (10.1 km), cut into 1.6 km sections that are built in the background as you go. The other four legs of the loop are not packed yet, and there is no smart bike connection.
+
+The section data is not in the repo. With the old simulator checked out beside this folder, build it with `node build/loop-fetch.mjs` (about 640 MB from the Province of Bolzano) and `node build/loop-pack.mjs campolongo`.
+
+The province's 0.5 m heights cover only the first 3 km of this leg, the end of Valparola and La Villa to Corvara. Elsewhere in South Tyrol the ground is at 10 m; on the Veneto side it is coarser still, with drawn meadow where there is no aerial photo.
+
 ## Screenshots
 
 ![Sassongher above Corvara, seen from 1.2 km up the climb](screenshots/webgpu-sassongher.jpg)

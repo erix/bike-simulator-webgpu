@@ -1,5 +1,6 @@
 // The ?look=day light: a deep blue sky with soft clouds, a white afternoon sun and plenty of blue light in the shade.
 import * as THREE from 'three';
+import { floorY } from './common.js';
 import { positionWorld, cameraPosition, vec3, float, exp, fog } from 'three/tsl';
 
 // the sky painted once into an all-round picture: drawing the clouds afresh in every frame cost too much
@@ -51,7 +52,7 @@ export function daylight(scene, renderer, sun, sunDir, world) {
 
   // a thin blue haze that only the far mountains show
   const ray = positionWorld.sub(cameraPosition), dist = ray.length();
-  const depth = exp(cameraPosition.y.sub(1540).div(900).negate()).mul(dist).mul(0.000028);
+  const depth = exp(cameraPosition.y.sub(floorY).div(900).negate()).mul(dist).mul(0.000028);
   scene.fogNode = fog(vec3(0.27, 0.4, 0.62), float(1).sub(exp(depth.negate())).min(0.8));
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;

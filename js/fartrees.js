@@ -1,8 +1,8 @@
 // ?look=day: small trees on the far hills, standing where the aerial photo shows forest. Each is a plain cone.
 import * as THREE from 'three';
-import { grounded } from './common.js';
+import { grounded, breathe } from './common.js';
 
-export function makeFarTrees(scene, world, photo) {
+export async function makeFarTrees(scene, world, photo) {
   const { ctx, x0, y0, size, px } = photo, k = px / size;
   const pixels = ctx.getImageData(0, 0, px, px).data;
   let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -16,16 +16,17 @@ export function makeFarTrees(scene, world, photo) {
   };
   const chunks = new Map();
   let count = 0;
-  for (let x = -5400; x < 3400; x += 17) for (let y = -2900; y < 7400; y += 17) {
+  const B = world.box;
+  for (let x = B.x0 - 3800; x < B.x1 + 3800; x += 17) { await breathe(); for (let y = B.y0 - 3800; y < B.y1 + 3800; y += 17) {
     const px_ = x + rnd() * 15, py = y + rnd() * 15, tall = 11 + rnd() * 9, shade = rnd();
-    if (px_ > -900 && px_ < 1900 && py > 1300 && py < 3900) continue; // the trees round the road are already there
+    if (px_ > B.x0 && px_ < B.x1 && py > B.y0 && py < B.y1) continue; // the trees round the road are already there
     if (!forest(px_, py)) continue;
     const z = world.height(px_, py);
     if (z > 2200) continue;
     const key = Math.floor(px_ / 1200) + ',' + Math.floor(py / 1200);
     (chunks.get(key) || chunks.set(key, []).get(key)).push([px_, z - 1.5, -py, tall, shade]);
     count++;
-  }
+  } }
 
   const cone = new THREE.ConeGeometry(0.27, 1, 5, 1, true).translate(0, 0.5, 0);
   const material = grounded(new THREE.MeshLambertNodeMaterial(), world);

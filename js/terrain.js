@@ -1,7 +1,7 @@
 // Ground meshes and their material: aerial photos where near, colour by height and slope far off.
 import * as THREE from 'three';
 import { texture, positionWorld, normalWorld, cameraPosition, vec2, vec3, float, mix, smoothstep, bumpMap, saturation, mx_noise_float, normalGeometry, transformNormalToView, normalize } from 'three/tsl';
-import { clamp, smooth, lerp, image, grounded, DAY } from './common.js';
+import { clamp, smooth, lerp, image, grounded, breathe, DAY } from './common.js';
 
 // the province's photo is plain white outside its border: make that clear, so the ground's own colour shows
 async function keyed(img) {
@@ -19,7 +19,7 @@ async function atlas(x0, y0, size, px, list, renderer) {
   const g = c.getContext('2d', { willReadFrequently: true }), k = px / size;
   // where there is no photo the canvas stays clear, and the ground's own colour shows through
   // coarse photos first, so that sharper ones lie on top and no hole stays where a sharp one is missing
-  const loaded = await Promise.all(list.map(async ([url, x, y, s]) => { try { const img = await image(url); return [url.includes('/m_') ? await keyed(img) : img, x, y, s]; } catch { return null; } }));
+  const loaded = await Promise.all(list.map(async ([name, x, y, s]) => { try { const img = await image('./img/' + name); return [await keyed(img), x, y, s]; } catch { return null; } }));
   for (const [img, x, y, s] of loaded.filter(Boolean).sort((a, b) => b[3] - a[3])) { g.drawImage(img, (x - x0) * k, (y0 + size - y - s) * k, s * k, s * k); img.close(); }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
@@ -30,16 +30,9 @@ async function atlas(x0, y0, size, px, list, renderer) {
 
 export async function makeTerrain(scene, world, tex, renderer) {
   const { map, road, height } = world;
-  const listing = [], mids = [], fineList = [];
-  for (const [i, j] of map.cells) if (i >= -3 && i <= 2 && j >= 1 && j <= 8) listing.push([`./img/c_${i}_${j}.jpg`, i * 512, j * 512, 512]);
-  for (const [i, j] of map.mids) mids.push([`./img/m_${i}_${j}.jpg`, -2560 + i * 2560, -3584 + j * 2560, 2560]);
-  for (const t of ['0_9', '0_10', '0_11', '1_9', '1_10', '2_8', '2_9', '3_8', '3_9', '-1_10', '-1_11', '-1_12', '-1_13', '0_12', '0_13']) { const [i, j] = t.split('_').map(Number); fineList.push([`./img/${t}.jpg`, i * 256, j * 256, 256]); }
-  // the mountains' photo squares, beyond the ones the map lists
-  for (let i = -2; i <= 2; i++) for (let j = 0; j <= 4; j++) if (!map.mids.some(([a, b]) => a === i && b === j)) mids.push([`./img/m_${i}_${j}.jpg`, -2560 + i * 2560, -3584 + j * 2560, 2560]);
-  const wide = await atlas(-7680, -3584, 12800, 4096, mids, renderer);
-  const mid = await atlas(-1536, 1024, 3072, 4096, [...mids, ...listing], renderer);
-  // the sharp photos cover only the road's surroundings, so start from the ordinary ones
-  const sharp = await atlas(-512, 2048, 1536, 4096, [...mids, ...listing, ...fineList], renderer);
+  const P = world.info.photos, layer = l => atlas(l.x0, l.y0, l.size, l.px, l.list, renderer);
+  const wide = await layer(P.wide), mid = await layer(P.mid), sharp = await layer(P.sharp);
+  await breathe();
 
   const material = near => {
     // hardly any shine: a low sun would otherwise turn every slope towards it white
@@ -49,8 +42,8 @@ export async function makeTerrain(scene, world, tex, renderer) {
     const rockA = texture(tex.rock, P.xy.div(31)).rgb.add(texture(tex.rock, P.zy.div(31)).rgb).mul(0.5);
     const rockBig = texture(tex.rock, P.xy.div(210)).rgb.add(texture(tex.rock, P.zy.div(210)).rgb).mul(0.5);
     const noise = texture(tex.gravel, P.xz.div(900)).g.mul(2.5), patches = texture(tex.gravel, P.xz.div(170)).r.mul(2.5);
-    // (the tiles beside the road lie inside the photos, so they skip all of this)
-    let col = vec3(0);
+    // where there is no photo, beside the road: plain meadow (the grain of the grass is laid on below)
+    let col = mix(vec3(0.085, 0.115, 0.032), vec3(0.2, 0.175, 0.065), smoothstep(0.35, 0.75, patches.mul(0.4).add(noise.mul(0.2))));
     if (!near) {
       // far ground, where there is no photo: forest, meadow, scree, layered dolomite, old snow
       const n2 = (size, stretch = 1) => mx_noise_float(P.mul(vec3(1 / size, stretch / size, 1 / size)));
@@ -106,6 +99,8 @@ export async function makeTerrain(scene, world, tex, renderer) {
       col = col.mul(mix(vec3(1), g1.div(tex.grassMean), close.mul(0.8))).mul(mix(float(1), g2.div(tex.grassMean.y).mul(0.5).add(0.5), smoothstep(40, 300, dist).oneMinus()));
       m.normalNode = bumpMap(texture(tex.grass, P.xz.div(1.7)).g, close.mul(2.2));
     }
+    // beside the road, gravel yards and car parks glare like snow: tone down only what is very pale
+    if (near) col = col.mul(mix(vec3(1), vec3(0.66, 0.6, 0.5), smoothstep(0.24, 0.5, col.g.min(col.b.mul(1.3)))));
     m.colorNode = col;
     if (!near) {
       // gullies and pillars too small for the mesh: they tilt the light across the high rock, mostly sideways
@@ -182,7 +177,8 @@ export async function makeTerrain(scene, world, tex, renderer) {
 
   // the measured box, finer the closer a tile is to the ridden road
   const B = world.box, T = 64;
-  const stretch = road.pts.slice(300, 1020), village = road.pts.slice(0, 300); // the village's ground is mostly covered: a coarser mesh will do
+  const covered = world.info.village ? 300 : 0; // a village's ground is mostly covered: a coarser mesh will do
+  const stretch = road.pts.slice(covered), village = road.pts.slice(0, covered);
   const bx1 = B.x0 + Math.floor((B.x1 - B.x0) / T) * T, by1 = B.y0 + Math.floor((B.y1 - B.y0) / T) * T;
   for (let x = B.x0; x < bx1; x += T) for (let y = B.y0; y < by1; y += T) {
     let d = 1e9;
@@ -191,9 +187,10 @@ export async function makeTerrain(scene, world, tex, renderer) {
     for (const [px, py] of village) dv = Math.min(dv, Math.hypot(Math.max(x - px, 0, px - x - T), Math.max(y - py, 0, py - y - T)));
     const step = d < 25 ? 0.5 : d < 110 ? 1 : Math.min(d < 260 ? 2 : 4, dv < 25 ? 1 : dv < 180 ? 2 : 4);
     tile(x, y, T, step, step <= 2 ? matNear : matFar, height, true);
+    await breathe();
   }
   // around the box out to the edge of the middle-distance data, then the mountains
-  const ring = (x0, y0, x1, y1, size, step, hole) => {
+  const ring = async (x0, y0, x1, y1, size, step, hole) => {
     for (let x = x0; x < x1; x += size) for (let y = y0; y < y1; y += size) {
       const xs = [x, ...[hole[0], hole[2]].filter(v => v > x && v < x + size), x + size], ys = [y, ...[hole[1], hole[3]].filter(v => v > y && v < y + size), y + size];
       for (let a = 0; a < xs.length - 1; a++) for (let b = 0; b < ys.length - 1; b++) {
@@ -201,6 +198,7 @@ export async function makeTerrain(scene, world, tex, renderer) {
         if (cx > hole[0] && cx < hole[2] && cy > hole[1] && cy < hole[3]) continue;
         const s = Math.max(w, h), nx = Math.max(1, Math.round(s / step));
         rect(xs[a], ys[b], w, h, step);
+        await breathe();
       }
     }
   };
@@ -216,8 +214,8 @@ export async function makeTerrain(scene, world, tex, renderer) {
     }
   }
   const N = world.near, nx1 = N.x0 + (N.w - 1) * N.step, ny1 = N.y0 + (N.h - 1) * N.step;
-  ring(N.x0, N.y0, nx1, ny1, 512, 12, [B.x0, B.y0, bx1, by1]);
+  await ring(N.x0, N.y0, nx1, ny1, 512, 12, [B.x0, B.y0, bx1, by1]);
   const F = world.far;
-  ring(F.x0, F.y0, F.x0 + (F.w - 1) * F.step, F.y0 + (F.h - 1) * F.step, 2048, 56, [N.x0, N.y0, nx1, ny1]);
-  return { sharp, wide };
+  await ring(F.x0, F.y0, F.x0 + (F.w - 1) * F.step, F.y0 + (F.h - 1) * F.step, 2048, 56, [N.x0, N.y0, nx1, ny1]);
+  return { sharp, wide, mid };
 }

@@ -5,7 +5,7 @@ import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import { loadWorld, pixels, clamp, DAY } from './common.js';
+import { loadWorld, useLight, light, floorY, breathe, pixels, clamp, DAY } from './common.js';
 import { daylight } from './daylight.js';
 import { makeFarTrees } from './fartrees.js';
 import { makeTerrain } from './terrain.js';
@@ -17,7 +17,13 @@ import { makeCockpit } from './rider.js';
 
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
 const say = async t => { $('msg').textContent = t; await new Promise(r => setTimeout(r, 20)); };
-const START = 12, END = 1950;
+// the leg ridden, cut into sections of which only one or two are in memory (build/loop-pack.mjs)
+const index = await (await fetch('./data/loop/index.json', { cache: 'no-cache' })).json();
+const LEG = index[q.get('leg')] ? q.get('leg') : 'campolongo';
+const { length: LENGTH, span: SPAN, back: BACK, count: SECTIONS } = index[LEG];
+const START = 12, END = LENGTH - 20;
+const sectionOf = s => clamp(Math.floor(s / SPAN), 0, SECTIONS - 1);
+const state = { s: clamp(+q.get('s') || START, START, END), v: 4, playing: !q.has('still'), watts: 250, yaw: +q.get('yaw') || 0 };
 
 if (!navigator.gpu) await say('This browser has no WebGPU; trying WebGL 2 instead…');
 const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: q.has('webgl') });
@@ -31,11 +37,11 @@ renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = +q.get('exp') || 1.2;
 document.body.prepend(renderer.domElement);
 
-await say('Reading the measured ground…');
-const world = await loadWorld();
+const sunInfo = (await (await fetch(`./data/loop/${LEG}-0/${DAY ? 'day' : 'world'}.json`, { cache: 'no-cache' })).json()).sun;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.3, 40000);
-const az = world.info.sun.azimuth * Math.PI / 180, el = world.info.sun.elevation * Math.PI / 180;
+const az = sunInfo.azimuth * Math.PI / 180, el = sunInfo.elevation * Math.PI / 180;
+let skySun;
 const sunDir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 
 await say('Loading the evening sky…');
@@ -57,14 +63,14 @@ await say('Loading the evening sky…');
   };
   scene.background = turned(30);
   scene.environment = turned(3);
-  world.skySun = { elevation: (0.5 - Math.floor(at / W) / H) * 180, peak: best };
+  skySun = { elevation: (0.5 - Math.floor(at / W) / H) * 180, peak: best };
 }
 scene.environmentIntensity = 0.5;
 scene.backgroundIntensity = 0.5;
 
 // the low sun: warm, and hidden wherever a ridge or hillside stands in front of it
 const sun = new THREE.DirectionalLight('#ffffff', 1);
-sun.colorNode = vec3(1.0, 0.52, 0.2).mul(9).mul(world.light.terrain);
+sun.colorNode = vec3(1.0, 0.52, 0.2).mul(9).mul(light.terrain);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 400 });
@@ -74,7 +80,7 @@ scene.add(sun, sun.target);
 // haze: thick in the valley bottom, thinning with height, glowing towards the sun
 {
   const ray = positionWorld.sub(cameraPosition), dist = ray.length(), dir = ray.div(dist);
-  const H = float(190), floorY = float(1540);
+  const H = float(190);
   const dy = ray.y.div(H), shape = dy.abs().greaterThan(0.001).select(float(1).sub(exp(dy.negate())).div(dy), float(1));
   const depth = exp(cameraPosition.y.sub(floorY).div(H).negate()).mul(dist).mul(shape).mul(0.000085);
   // banks of thicker air lying at two levels
@@ -84,7 +90,7 @@ scene.add(sun, sun.target);
   scene.fogNode = fog(colour, float(1).sub(exp(depth.add(banks).negate())).min(0.93));
 }
 
-if (DAY) daylight(scene, renderer, sun, sunDir, world);
+if (DAY) daylight(scene, renderer, sun, sunDir, { light });
 
 await say('Laying out the ground and photos…');
 const loader = new THREE.TextureLoader();
@@ -92,23 +98,61 @@ const load = async (f, srgb = true) => { const t = await loader.loadAsync('./ass
 const [asphalt, asphaltNor, grass, gravel, rock, plaster, roof, planks] = await Promise.all([load('asphalt_diff.jpg'), load('asphalt_nor.jpg', false), load('sparse_grass_diff.jpg'), load('gravel_stones_diff.jpg'), load('rock_face_03_diff.jpg'), load('plaster_diff.jpg'), load('roof_diff.jpg'), load('planks_diff.jpg')]);
 const mean = t => { const d = pixels(t.image, 64, 64), m = [0, 0, 0], c = new THREE.Color(); for (let i = 0; i < d.length; i += 4) { c.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace); m[0] += c.r; m[1] += c.g; m[2] += c.b; } return new THREE.Vector3(...m).divideScalar(d.length / 4); };
 const gm = mean(grass), tex = { asphalt, asphaltNor, grass, gravel, rock, plaster, roof, planks, grassMean: vec3(gm.x, gm.y, gm.z) };
-const { sharp, wide } = await makeTerrain(scene, world, tex, renderer);
-const farTrees = DAY ? makeFarTrees(scene, world, wide) : 0;
-makeRoad(scene, world, tex);
-let village;
-{
-  const nor = f => load(f, false), pic = t => ({ t, img: t.image });
-  const surface = async (map, file) => ({ map, normal: file && await nor(file) });
-  await say('Building Corvara…');
-  village = await makeCorvara(scene, world, { plaster: await surface(plaster, 'plaster_nor.jpg'), planks: await surface(planks, 'planks_nor.jpg'), roof: await surface(roof, 'roof_nor.jpg'), stone: await surface(gravel), grass: await surface(grass) });
-  await makeHouses(scene, world, {
-    plaster: pic(plaster), planks: pic(planks), roof: pic(roof), stone: pic(gravel),
-    plasterNormal: { t: await nor('plaster_nor.jpg') }, planksNormal: { t: await nor('planks_nor.jpg') }, roofNormal: { t: await nor('roof_nor.jpg') }
-  }, village.footprints);
+// ---------- one section of the leg: its ground, road, houses, trees and grass in a group of their own ----------
+async function buildSection(n, tell = async () => {}) {
+  await tell('Reading the measured ground…');
+  const world = await loadWorld(LEG, n), group = new THREE.Group();
+  await tell('Laying out the ground and photos…');
+  const { sharp, mid, wide } = await makeTerrain(group, world, tex, renderer);
+  const farTrees = DAY ? await makeFarTrees(group, world, wide) : 0;
+  makeRoad(group, world, tex);
+  await breathe();
+  await tell('Building the houses…');
+  const village = world.info.village ? await makeCorvara(group, world, surfaces) : null;
+  await makeHouses(group, world, houseTex, village ? village.footprints : new Set());
+  await tell('Planting trees and grass…');
+  const trees = await makeTrees(group, world, sunDir);
+  const meadow = await makeGrass(group, world, sharp, sunDir);
+  return { n, world, group, trees, meadow, village, atlases: [sharp.t, mid.t, wide.t], farTrees, offset: n * SPAN - world.info.start };
 }
-await say('Planting trees and grass…');
-const trees = await makeTrees(scene, world, sunDir);
-const meadow = await makeGrass(scene, world, sharp, sunDir);
+const nor = f => load(f, false), pic = t => ({ t, img: t.image });
+const surface = async (map, file) => ({ map, normal: file && await nor(file) });
+const surfaces = { plaster: await surface(plaster, 'plaster_nor.jpg'), planks: await surface(planks, 'planks_nor.jpg'), roof: await surface(roof, 'roof_nor.jpg'), stone: await surface(gravel), grass: await surface(grass) };
+const houseTex = {
+  plaster: pic(plaster), planks: pic(planks), roof: pic(roof), stone: pic(gravel),
+  plasterNormal: { t: await nor('plaster_nor.jpg') }, planksNormal: { t: await nor('planks_nor.jpg') }, roofNormal: { t: await nor('roof_nor.jpg') }
+};
+
+let sec, next = null, holding = false;
+function drop(old) {
+  old.group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose(); if (o.isInstancedMesh) o.dispose(); });
+  for (const t of [...old.atlases, ...old.world.lightTextures]) t.dispose();
+}
+function show(made) {
+  if (sec) { scene.remove(sec.group); drop(sec); }
+  sec = made;
+  useLight(sec.world);
+  scene.add(sec.group);
+}
+// build a section out of sight, a few milliseconds at a time, and have the graphics card ready for it
+function prepare(n) {
+  if (next && (next.n === n || !next.done)) return;
+  if (next) drop(next.done);
+  const job = next = { n, done: null };
+  buildSection(n).then(async made => { await renderer.compileAsync(made.group, camera, scene); job.done = made; })
+    .catch(e => { console.error(e); setTimeout(() => { if (next === job) next = null; }, 5000); });
+}
+// which section should be on screen: the next one takes over when ready; until then the old one's run-on serves
+function follow() {
+  const want = sectionOf(state.s);
+  holding = false;
+  if (want !== sec.n) {
+    if (next?.n === want && next.done) { const made = next.done; next = null; show(made); }
+    else { prepare(want); const at = state.s - sec.offset; holding = at < 8 || at > sec.world.road.length - 30; }
+  } else if (state.s - sec.n * SPAN > SPAN * 0.3 && SECTIONS > 1) prepare((sec.n + 1) % SECTIONS);
+  $('msg').hidden = !holding;
+  if (holding) $('msg').textContent = 'Loading the next stretch…';
+}
 
 const cockpit = makeCockpit(), mount = new THREE.Group();
 mount.add(cockpit); scene.add(mount);
@@ -145,20 +189,21 @@ function pipeline(mode) {
 }
 const post = pipeline(q.has('plain') ? 'plain' : q.has('taa') ? 'taa' : 'msaa');
 
-const state = { s: +q.get('s') || START, v: 4, playing: !q.has('still'), watts: 250, yaw: +q.get('yaw') || 0 };
-const gradeAt = s => { const a = world.road.at(clamp(s - 30, 0, world.road.length)).y; return (world.road.at(clamp(s + 30, 0, world.road.length)).y - a) / 60 * 100; };
+const gradeAt = s => { const road = sec.world.road, at = s - sec.offset, a = road.at(clamp(at - 30, 0, road.length)).y; return (road.at(clamp(at + 30, 0, road.length)).y - a) / 60 * 100; };
 const here = new THREE.Vector3(), look = new THREE.Vector3(), dir = new THREE.Vector3();
 let time = 0, crank = 0, last = performance.now(), frames = 0, since = performance.now(), fps = 0;
 function update(dt) {
-  if (state.playing) {
+  follow();
+  if (state.playing && !holding) {
     const slope = Math.atan(gradeAt(state.s) / 100), m = state.watts ? 83 : 83;
     const force = state.watts * 0.97 / Math.max(state.v, 2) - m * 9.81 * (Math.sin(slope) + 0.004 * Math.cos(slope)) - 0.5 * 1.03 * 0.32 * state.v ** 2;
     state.v = clamp(state.v + force / m * dt, 0, 19);
     state.s += state.v * dt; crank += 82 / 60 * Math.PI * 2 * dt; time += dt;
     if (state.s > END) state.s = START;
   }
-  world.road.at(state.s, 1.7, here);
-  world.road.at(state.s + 17, 1.55, look);
+  const at = clamp(state.s - sec.offset, 0, sec.world.road.length - 18);
+  sec.world.road.at(at, 1.7, here);
+  sec.world.road.at(at + 17, 1.55, look);
   dir.subVectors(look, here).normalize();
   camera.position.copy(here); camera.position.y += 1.55;
   look.y += 1.0;
@@ -174,9 +219,9 @@ function update(dt) {
   cockpit.place(document.body.classList.contains('clean') ? 0.03 : 0.1, crank, state.playing ? 1 : 0);
   sun.target.position.copy(here).addScaledVector(dir.setY(0).normalize(), 22);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 180);
-  trees.update(camera.position);
-  meadow.update(state.s);
-  village.update(camera.position);
+  sec.trees.update(camera.position);
+  sec.meadow.update(at);
+  sec.village?.update(camera.position);
 }
 function hud() {
   fit();
@@ -203,6 +248,7 @@ function fit() {
 }
 addEventListener('resize', fit);
 
+show(await buildSection(sectionOf(state.s), say));
 await say('Preparing the graphics card…');
 update(0);
 // draw everything once behind the loading text, so that nothing is first sent to the graphics card mid-ride (a stutter)
@@ -225,7 +271,9 @@ renderer.setAnimationLoop(now => {
 });
 hud();
 window.drive = {
-  grade, state, renderer, scene, camera, world, backend, info: { trees: trees.count, farTrees, modelled: trees.modelled, grass: meadow.count, skySun: world.skySun },
+  grade, state, renderer, scene, camera, backend,
+  get world() { return sec.world; }, get section() { return sec.n; }, get ready() { return next?.done ? next.n : null; },
+  get info() { return { trees: sec.trees.count, farTrees: sec.farTrees, modelled: sec.trees.modelled, grass: sec.meadow.count, skySun }; },
   jump: s => { state.s = s; },
   // draw exactly n frames of riding and stop, to look at one of them
   // how much the upper half of the picture changes from frame to frame: flicker, when the ride stands still

@@ -500,11 +500,11 @@ export async function makeHouses(scene, world, tex, taken = new Set()) {
   };
   // the map's footprints (with kind and name), given the heights measured by laser where there are some
   const measured = new Map(world.info.buildings.map(b => [b.p[0].join(), b.h]));
-  const buildings = world.map.buildings.filter(b => !taken.has(`${b.p[0][0]},${b.p[0][1]}`) && Math.abs(b.p[0][0] - 300) < 1100 && Math.abs(b.p[0][1] - 2800) < 900).map(b => {
+  const buildings = world.map.buildings.filter(b => !taken.has(`${b.p[0][0]},${b.p[0][1]}`) && measured.has(b.p[0].join())).map(b => {
     const h = measured.get(b.p[0].join());
     return { ...b, l: h && h !== 7.5 ? Math.max(1, Math.min(5, Math.round((h - 1.6) / 2.9))) : b.l };
   });
-  const view = { id: 'campolongo', road, height: world.height, scene: { buildings }, ground: world };
+  const view = { id: world.info.leg, road, height: world.height, scene: { buildings }, ground: world };
   prepareBuildings(view);
   // roof colours are read from the aerial photo under each house
   const photos = new Map(), wanted = new Set(view.houses.map(h => Math.floor(h.p[0][0] / CELL) + ',' + Math.floor(h.p[0][1] / CELL)));

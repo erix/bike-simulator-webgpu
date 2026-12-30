@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Fn, texture, uv, vec3, float, attribute, positionLocal, positionGeometry, positionWorld, cameraPosition, vec2, mix, sin, time, dot, normalize, pow, transformNormalToView, saturation, smoothstep } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { rng, grounded, pixels } from './common.js';
+import { rng, grounded, pixels, breathe } from './common.js';
 import { bakeFirs, ASPECT } from './impostor.js';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3(), T = new THREE.Vector3();
@@ -20,14 +20,16 @@ function patch(scene, base, mat, list, cast) {
   return mesh;
 }
 
+let firFiles, firCards;
 export async function makeTrees(scene, world, sun) {
   const q = new URLSearchParams(location.search);
   const rnd = rng(23), road = world.road;
-  const stretch = road.pts.slice(0, 1000);
+  const stretch = road.pts;
   // on a slope a tree stands at the lowest ground round its trunk, a little sunk: thin trunks vanish far off
   const foot = (x, y, h) => { const r = 0.07 * h; return Math.min(world.surface(x, y), world.surface(x - r, y), world.surface(x + r, y), world.surface(x, y - r), world.surface(x, y + r)) - 0.25 - 0.03 * h; };
   const trees = [];
   for (const [x, y, z, h, v] of world.info.trees) {
+    await breathe();
     let d = 1e9;
     for (let i = 0; i < stretch.length; i += 4) { const e = (stretch[i][0] - x) ** 2 + (stretch[i][1] - y) ** 2; if (e < d) d = e; }
     d = Math.sqrt(d);
@@ -40,8 +42,10 @@ export async function makeTrees(scene, world, sun) {
   const vis = attribute('vis', 'float');
 
   // the model, for trees beside the road
-  const parts = await (await fetch('./assets/fir/fir.json', { cache: 'no-cache' })).json(), bin = await (await fetch('./assets/fir/fir.bin', { cache: 'no-cache' })).arrayBuffer();
-  const [twigs, twigsN, wood, woodN] = await Promise.all([get('./assets/fir/twigs_diff.jpg'), get('./assets/fir/twigs_nor_gl.jpg', false), get('./assets/fir/branches_diff.jpg'), get('./assets/fir/branches_nor_gl.jpg', false)]);
+  const { parts, bin, maps } = await (firFiles ||= (async () => ({
+    parts: await (await fetch('./assets/fir/fir.json', { cache: 'no-cache' })).json(), bin: await (await fetch('./assets/fir/fir.bin', { cache: 'no-cache' })).arrayBuffer(),
+    maps: await Promise.all([get('./assets/fir/twigs_diff.jpg'), get('./assets/fir/twigs_nor_gl.jpg', false), get('./assets/fir/branches_diff.jpg'), get('./assets/fir/branches_nor_gl.jpg', false)]) }))());
+  const [twigs, twigsN, wood, woodN] = maps;
   for (const t of [twigs, twigsN, wood, woodN]) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; }
   const needleMat = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide, roughness: 1, specularIntensity: 0 });
   const nc = texture(twigs).rgb.mul(vec3(0.72, 0.9, 0.7));
@@ -60,7 +64,7 @@ export async function makeTrees(scene, world, sun) {
 
   // further off: one card per tree that turns to face the rider, with the baked colour and roundness
   const pic = t => ({ d: pixels(t.image), w: t.image.width, h: t.image.height });
-  const baked = bakeFirs(variants, { needles: pic(twigs), wood: pic(wood) });
+  const baked = firCards ||= bakeFirs(variants, { needles: pic(twigs), wood: pic(wood) });
   const itree = attribute('itree', 'vec4'), idata = attribute('idata', 'vec4'); // foot and height; sun, shade of green, which tree, mirrored
   const away = itree.xz.sub(cameraPosition.xz).normalize();
   const right = vec3(away.y.negate(), 0, away.x), front = vec3(away.x.negate(), 0, away.y.negate());
@@ -110,6 +114,7 @@ export async function makeTrees(scene, world, sun) {
   const lods = [];
   let modelled = 0;
   for (const list of chunks.values()) {
+    await breathe();
     const cx = list.reduce((a, t) => a + t.x, 0) / list.length, cz = list.reduce((a, t) => a + t.z, 0) / list.length;
     const beside = list.filter(t => t.d < 22);
     cards(list.filter(t => t.d >= 22));
@@ -176,8 +181,8 @@ export async function makeGrass(scene, world, photo, sun) {
   };
   const chunks = new Map(), p = new THREE.Vector3();
   let count = 0;
-  for (let s = 12; s < 2040; s += 0.5) for (const side of [-1, 1]) for (let n = 0; n < 26; n++) {
-    const village = s < 560, off = side * (village ? 6.3 + rnd() ** 1.6 * 12 : 3.95 + rnd() ** 1.6 * 14); // beyond the pavement in Corvara
+  for (let s = world.info.village ? 12 : 2; s < world.road.length - 2; s += 0.5) { await breathe(); for (const side of [-1, 1]) for (let n = 0; n < 26; n++) {
+    const village = world.info.village && s < 560, off = side * (village ? 6.3 + rnd() ** 1.6 * 12 : 3.95 + rnd() ** 1.6 * 14); // beyond the pavement in Corvara
     world.road.at(s + rnd() * 0.5, off, p);
     const x = p.x, y = -p.z, r = world.road.near(x, y);
     if (r && r.d < 3.9) continue;
@@ -187,7 +192,7 @@ export async function makeGrass(scene, world, photo, sun) {
     const tall = Math.abs(off) < 4.8 ? 0.35 + rnd() * 0.3 : 0.45 + rnd() ** 2 * 0.9;
     (chunks.get(key) || chunks.set(key, []).get(key)).push({ x, y: h - 0.06, z: -y, w: blade ? 1.8 + rnd() * 1.6 : 0.8 + rnd() * 0.7, h: blade ? tall * 1.4 : tall, turn: rnd() * 6.3, vis: 1, s });
     count++;
-  }
+  } }
   const meshes = [];
   for (const [key, list] of chunks) {
     const which = key.split(':')[1], mesh = which === 'tuft' ? patch(scene, tuft, tuftMat, list, false) : patch(scene, shapes[+which], bladeMat, list, false);
