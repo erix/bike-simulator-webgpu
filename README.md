@@ -9,6 +9,25 @@ Run `./run.command`, then open http://localhost:8766. Compare with the current l
 Keys: space pauses, H hides the panels, arrows jump 100 m, drag to look around.
 Address options: `?s=1600` start point, `?still` paused, `?plain` no anti-aliasing or glow, `?taa` the old smoothing and motion blur, `?clear` the earlier cloudless sky, `?webgl` WebGL 2 instead of WebGPU, `?pr=1` lower resolution, `?exp=1.4` brighter.
 
+## Screenshots
+
+![Sassongher above Corvara, seen from 1.2 km up the climb](screenshots/webgpu-sassongher.jpg)
+
+### Old and new
+
+Left: the [WebGL simulator](https://github.com/erix/bike-simulator), at its normal quality. Right: this WebGPU test in Day light. Same places on the climb out of Corvara.
+
+| WebGL | WebGPU |
+|---|---|
+| ![WebGL at 200 m](screenshots/webgl-200m.jpg) | ![WebGPU at 200 m](screenshots/webgpu-200m.jpg) |
+| ![WebGL at 700 m](screenshots/webgl-700m.jpg) | ![WebGPU at 700 m](screenshots/webgpu-700m.jpg) |
+| ![WebGL at 1.2 km](screenshots/webgl-1200m.jpg) | ![WebGPU at 1.2 km](screenshots/webgpu-1200m.jpg) |
+| ![WebGL at 1.6 km](screenshots/webgl-1600m.jpg) | ![WebGPU at 1.6 km](screenshots/webgpu-1600m.jpg) |
+
+### Golden hour
+
+![The same road at 700 m in the evening light](screenshots/webgpu-evening-700m.jpg)
+
 ## What is in it
 
 - three.js 0.188 `WebGPURenderer`, all shading written in TSL.
