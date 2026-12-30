@@ -45,7 +45,7 @@ export async function makeTrees(scene, world, sun) {
   for (const t of [twigs, twigsN, wood, woodN]) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; }
   const needleMat = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide, roughness: 1, specularIntensity: 0 });
   const nc = texture(twigs).rgb.mul(vec3(0.72, 0.9, 0.7));
-  needleMat.colorNode = nc; needleMat.emissiveNode = nc.mul(vec3(1.0, 0.62, 0.25)).mul(glow).mul(vis).mul(world.light.terrain);
+  needleMat.colorNode = nc; needleMat.emissiveNode = nc.mul(world.backlight).mul(glow).mul(vis).mul(world.light.terrain);
   needleMat.receivedShadowNode = Fn(([shadow]) => shadow.mul(vis));
   const woodMat = new THREE.MeshStandardNodeMaterial({ map: wood, normalMap: woodN, roughness: 1 });
   woodMat.receivedShadowNode = Fn(([shadow]) => shadow.mul(vis));
@@ -74,7 +74,7 @@ export async function makeTrees(scene, world, sun) {
   card.colorNode = col; card.opacityNode = t.a; card.alphaTest = 0.45; card.alphaToCoverage = true;
   const n = texture(baked.normal, at).xyz.mul(2).sub(1);
   card.normalNode = transformNormalToView(normalize(right.mul(mix(n.x, n.x.negate(), idata.w)).add(vec3(0, n.y, 0)).add(front.mul(n.z))));
-  card.emissiveNode = col.mul(vec3(1.0, 0.62, 0.25)).mul(glow).mul(idata.x).mul(world.light.terrain);
+  card.emissiveNode = col.mul(world.backlight).mul(glow).mul(idata.x).mul(world.light.terrain);
   card.receivedShadowNode = Fn(([shadow]) => shadow.mul(idata.x));
 
   const quad = new THREE.BufferGeometry(); // a spruce's outline, not a rectangle: the empty corners would still cost
@@ -160,7 +160,7 @@ export async function makeGrass(scene, world, photo, sun) {
     const col = under.mul(t.g.mul(5).add(0.55)).mul(vec3(1.05, 1.08, 0.85)).mul(positionGeometry.y.mul(2.2).add(0.55));
     m.colorNode = col;
     if (alpha) { m.opacityNode = t.a; m.alphaTest = 0.35; m.alphaToCoverage = true; }
-    m.emissiveNode = col.mul(vec3(1.0, 0.66, 0.25)).mul(lowSun).mul(world.light.terrain).mul(world.light.cast).mul(positionGeometry.y.mul(4).min(1));
+    m.emissiveNode = col.mul(world.backlight).mul(lowSun).mul(world.light.terrain).mul(world.light.cast).mul(positionGeometry.y.mul(4).min(1));
     m.positionNode = positionLocal.add(vec3(sway, 0, sway.mul(0.6)));
     m.normalNode = transformNormalToView(vec3(0, 1, 0));
     return m;

@@ -1,11 +1,12 @@
 // One stretch of the Campolongo climb at golden hour, drawn with three.js's WebGPU renderer and TSL.
 import * as THREE from 'three';
-import { pass, mrt, output, velocity, uniform, texture, positionWorld, cameraPosition, vec2, vec3, vec4, float, mix, pow, dot, normalize, exp, fog, renderOutput, screenUV, saturation, int } from 'three/tsl';
+import { pass, mrt, output, velocity, uniform, texture, positionWorld, cameraPosition, vec2, vec3, vec4, float, mix, pow, dot, normalize, exp, fog, renderOutput, screenUV, saturation, int, screenSize } from 'three/tsl';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import { loadWorld, pixels, clamp } from './common.js';
+import { loadWorld, pixels, clamp, DAY } from './common.js';
+import { daylight } from './daylight.js';
 import { makeTerrain } from './terrain.js';
 import { makeRoad } from './road.js';
 import { makeHouses } from './buildings.js';
@@ -82,6 +83,8 @@ scene.add(sun, sun.target);
   scene.fogNode = fog(colour, float(1).sub(exp(depth.add(banks).negate())).min(0.93));
 }
 
+if (DAY) daylight(scene, renderer, sun, sunDir, world);
+
 await say('Laying out the ground and photos…');
 const loader = new THREE.TextureLoader();
 const load = async (f, srgb = true) => { const t = await loader.loadAsync('./assets/tex/' + f); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; return t; };
@@ -114,7 +117,14 @@ cockpit.traverse(o => { o.receiveShadow = false; });
 function pipeline(mode) {
   const P = new THREE.RenderPipeline(renderer), scenePass = pass(scene, camera, { samples: mode === 'msaa' ? 4 : 0 });
   let colour = scenePass.getTextureNode('output');
-  if (mode === 'msaa') colour = colour.add(bloom(colour, 0.16, 0.45, 1.3));
+  if (mode === 'msaa') {
+    const glow = bloom(colour, DAY ? 0.28 : 0.16, 0.45, DAY ? 1.0 : 1.3);
+    if (DAY) { // soften the hard edges a little: half the pixel, half the average of its corners
+      const o = vec2(0.75).div(screenSize), at = (x, y) => scenePass.getTextureNode('output').sample(screenUV.add(o.mul(vec2(x, y))));
+      colour = mix(colour, at(1, 1).add(at(-1, 1)).add(at(1, -1)).add(at(-1, -1)).mul(0.25), 0.55);
+    }
+    colour = colour.add(glow);
+  }
   if (mode === 'taa') {
     scenePass.setMRT(mrt({ output, velocity }));
     const vel = scenePass.getTextureNode('velocity');
@@ -124,7 +134,8 @@ function pipeline(mode) {
   const film = renderOutput(colour);
   const corner = screenUV.sub(0.5).dot(screenUV.sub(0.5));
   P.outputColorTransform = false;
-  P.outputNode = vec4(saturation(film.rgb.pow(vec3(1.12)), 1.3).mul(float(1).sub(corner.mul(0.3))), 1);
+  const warm = DAY ? vec3(1.04, 1.0, 0.92) : vec3(1);
+  P.outputNode = vec4(saturation(film.rgb.mul(warm).pow(vec3(DAY ? 1.02 : 1.12)), DAY ? 1.18 : 1.3).mul(float(1).sub(corner.mul(DAY ? 0.25 : 0.3))), 1);
   return P;
 }
 const post = pipeline(q.has('plain') ? 'plain' : q.has('taa') ? 'taa' : 'msaa');
@@ -169,6 +180,8 @@ function hud() {
   $('perf').textContent = `${backend} · ${fps ? fps.toFixed(0) + ' fps' : '…'} · ${renderer.domElement.width}×${renderer.domElement.height}`;
   cockpit.show({ watts: state.watts, speed, grade, cadence: state.playing ? 82 : 0, km });
 }
+$('look').textContent = DAY ? 'Evening light' : 'Day light';
+$('look').onclick = () => { const u = new URL(location.href); if (DAY) u.searchParams.delete('look'); else u.searchParams.set('look', 'day'); u.searchParams.set('s', Math.round(state.s)); location.href = u; };
 $('play').onclick = () => { state.playing = !state.playing; $('play').textContent = state.playing ? 'Pause' : 'Ride'; };
 $('watts').oninput = e => { state.watts = +e.target.value; $('wl').textContent = state.watts + ' W'; };
 addEventListener('keydown', e => { if (e.key === 'h') document.body.classList.toggle('clean'); if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowRight') state.s = Math.min(END, state.s + 100); if (e.key === 'ArrowLeft') state.s = Math.max(START, state.s - 100); });

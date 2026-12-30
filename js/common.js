@@ -1,11 +1,14 @@
 // Data shared by the scene: the measured ground, the baked light and the road.
 import * as THREE from 'three';
-import { texture, positionWorld, vec2, float, Fn, mix } from 'three/tsl';
+import { vec3, texture, positionWorld, vec2, float, Fn, mix } from 'three/tsl';
 
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const lerp = (a, b, t) => a + (b - a) * t;
 export function rng(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646; }
+// ?look=day: a higher, whiter sun under a blue sky, after the Unreal version; otherwise golden hour
+export const DAY = new URLSearchParams(location.search).get('look') === 'day';
+const TAG = DAY ? '-day' : '';
 const get = async (url, as) => { const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r[as](); };
 export const image = async url => createImageBitmap(await get(url, 'blob'), { colorSpaceConversion: 'none' });
 export function pixels(img, w = img.width, h = img.height) {
@@ -20,7 +23,8 @@ const sample = (g, x, y) => {
 
 export async function loadWorld() {
   const [info, map, g16, above, nearRGBA, farRGBA] = await Promise.all([get('./data/world.json', 'json'), get('./data/campolongo.json', 'json'),
-    get('./data/ground.u16', 'arrayBuffer'), get('./data/above.u8', 'arrayBuffer'), get('./data/light-near.rgba', 'arrayBuffer'), get('./data/light-far.rgba', 'arrayBuffer')]);
+    get('./data/ground.u16', 'arrayBuffer'), get('./data/above.u8', 'arrayBuffer'), get(`./data/light-near${TAG}.rgba`, 'arrayBuffer'), get(`./data/light-far${TAG}.rgba`, 'arrayBuffer')]);
+  if (DAY) { const d = await get('./data/day.json', 'json'); info.sun = d.sun; info.trees.forEach((t, i) => { t[4] = d.lit[i]; }); }
   const dem = async (meta, url) => { const d = pixels(await image(url)), v = new Float32Array(meta.w * meta.h); for (let i = 0; i < v.length; i++) v[i] = (d[i * 4] * 256 + d[i * 4 + 1]) / 10 + info.offset; return { ...meta, v }; };
   const near = await dem(map.grids.near, './data/campolongo_dem.png'), far = await dem(map.grids.far, './data/dem_far.png');
   const G = info.grid, u = new Uint16Array(g16), fine = { ...G, v: new Float32Array(u.length) };
@@ -75,7 +79,9 @@ export async function loadWorld() {
     cast: mix(float(1), nearT.g.div(nearT.r.max(0.004)).min(1), here), // what trees and roofs add
     sky: mix(float(1), nearT.b, here)
   };
-  return { info, map, height, surveyed, peaks, canopy, road, fine, box, near, far, light };
+  // light shining through needles and grass: orange from a low sun, a faint yellow-green by day
+  const backlight = DAY ? vec3(0.22, 0.26, 0.08) : vec3(1.0, 0.63, 0.25);
+  return { backlight, info, map, height, surveyed, peaks, canopy, road, fine, box, near, far, light };
 }
 // materials of things standing on or lying on the ground also take the baked tree and roof shadows
 export function grounded(m, world) {

@@ -75,7 +75,9 @@ for (let k = 0; k < w * h; k++) { g16[k] = Math.round((ground[k] - lo) * 100); c
 writeFileSync(root + 'data/ground.u16', Buffer.from(g16.buffer)); writeFileSync(root + 'data/above.u8', Buffer.from(c8.buffer));
 
 // ---------- golden-hour sun and what it can reach ----------
-const SUN = { azimuth: 284, elevation: 13.5 }; // early evening in summer; the sun clears the western ridges here
+// `node build/pack.mjs day` bakes a second set of light for ?look=day: an afternoon sun, as in the Unreal version
+const DAY = process.argv[2] === 'day', TAG = DAY ? '-day' : '';
+const SUN = DAY ? { azimuth: 232, elevation: 39 } : { azimuth: 284, elevation: 13.5 }; // else early evening in summer
 const az = SUN.azimuth * Math.PI / 180, sx = Math.sin(az), sy = Math.cos(az), rise = Math.tan(SUN.elevation * Math.PI / 180);
 const smooth = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 // 1 = in the sun. March towards it; soft by how far the blocker rises above the ray
@@ -104,7 +106,7 @@ const relief = (x, y) => { const i = Math.round((x - peaks.x0) / peaks.step), j 
   const z = i < 0 || j < 0 || i >= peaks.w || j >= peaks.h ? 0 : pz.readUInt16LE((j * peaks.w + i) * 2); return z ? z / 10 : coarse(x, y) + offset; };
 const farLight = bake(-6000, -4000, 6000, 8000, 24, (x, y) => { const r = lit(x, y, relief(x, y) + 3, false, 40, relief) * 255; return [r, r, 255, 255]; });
 console.log('light baked in', ((Date.now() - t0) / 1000).toFixed(0), 's');
-writeFileSync(root + 'data/light-near.rgba', nearLight.out); writeFileSync(root + 'data/light-far.rgba', farLight.out);
+writeFileSync(root + `data/light-near${TAG}.rgba`, nearLight.out); writeFileSync(root + `data/light-far${TAG}.rgba`, farLight.out);
 
 // ---------- road, trees, buildings ----------
 const route = scene.route, pts = []; { let carry = 0; for (let i = 0; i < route.length - 1; i++) { const [ax, ay] = route[i], [bx, by] = route[i + 1], len = Math.hypot(bx - ax, by - ay);
@@ -134,7 +136,8 @@ for (let x = -900; x < 1900; x += 8) for (let y = 1300; y < 3900; y += 8) { cons
   const covered = inBox(px, py) && have[Math.round((py - BOX.y0) / STEP) * w + Math.round((px - BOX.x0) / STEP)];
   if (!covered && offRoad(px, py, 7) && forests.some(p => inside(p, px, py))) plant(px, py, 9 + rnd() * 12); }
 console.log('trees', measured, 'measured,', trees.length - measured, 'from the map; buildings', buildings.length);
-writeFileSync(root + 'data/world.json', JSON.stringify({ sun: SUN, offset, lo, grid: { x0: BOX.x0, y0: BOX.y0, step: STEP, w, h }, lightNear: nearLight.meta, lightFar: farLight.meta, road, trees, buildings }));
+if (DAY) writeFileSync(root + 'data/day.json', JSON.stringify({ sun: SUN, lit: trees.map(t => t[4]) }));
+else writeFileSync(root + 'data/world.json', JSON.stringify({ sun: SUN, offset, lo, grid: { x0: BOX.x0, y0: BOX.y0, step: STEP, w, h }, lightNear: nearLight.meta, lightFar: farLight.meta, road, trees, buildings }));
 // a shaded-relief picture with the map's road drawn on it, to check that data and map agree
 const pw = Math.floor(w / 2), ph = Math.floor(h / 2), px = Buffer.alloc((pw * 3 + 1) * ph);
 for (let j = 0; j < ph; j++) for (let i = 0; i < pw; i++) {

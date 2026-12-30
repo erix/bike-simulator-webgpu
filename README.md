@@ -4,6 +4,8 @@ A try-out of newer three.js techniques on the first 1.95 km of the Corvara climb
 
 Run `./run.command`, then open http://localhost:8766. Compare with the current look at http://localhost:8766/compare.html.
 
+**Two lights.** Golden hour by default; the **Day light** button (or `?look=day`) gives an afternoon sun, blue sky and softer edges, after the Unreal version (`js/daylight.js`; its shadows are baked with `node build/pack.mjs day`).
+
 Keys: space pauses, H hides the panels, arrows jump 100 m, drag to look around.
 Address options: `?s=1600` start point, `?still` paused, `?plain` no anti-aliasing or glow, `?taa` the old smoothing and motion blur, `?clear` the earlier cloudless sky, `?webgl` WebGL 2 instead of WebGPU, `?pr=1` lower resolution, `?exp=1.4` brighter.
 
