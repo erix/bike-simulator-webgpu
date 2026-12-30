@@ -15,6 +15,7 @@ import { makeCorvara } from './corvara.js';
 import { makeTrees, makeGrass } from './veg.js';
 import { makeCockpit } from './rider.js';
 import { makeAvatar } from './avatar.js';
+import { NetBike } from './bike.js';
 
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
 const say = async t => { $('msg').textContent = t; await new Promise(r => setTimeout(r, 20)); };
@@ -212,15 +213,28 @@ const post = pipeline(q.has('plain') ? 'plain' : q.has('taa') ? 'taa' : 'msaa');
 const gradeAt = s => { const road = sec.world.road, at = s - sec.offset, a = road.at(clamp(at - 30, 0, road.length)).y; return (road.at(clamp(at + 30, 0, road.length)).y - a) / 60 * 100; };
 const here = new THREE.Vector3(), look = new THREE.Vector3(), dir = new THREE.Vector3();
 let time = 0, crank = 0, last = performance.now(), frames = 0, since = performance.now(), fps = 0;
+// with a bike connected its pedals give the power and cadence, and the road gives it its slope
+const bike = new NetBike(() => {
+  $('bike').textContent = bike.on ? 'Disconnect bike' : 'Connect bike';
+  $('bikeStatus').textContent = bike.on || bike.status !== 'Not connected' ? bike.status : '';
+  $('demo').hidden = bike.on; $('feelBox').hidden = !bike.control;
+});
+let feel = +q.get('feel') || 100; // per cent of the true gradient that the bike is given
+$('feel').value = feel;
+$('feel').oninput = e => { feel = +e.target.value; $('fl').textContent = `Gradient feel ${feel}%`; };
+$('bike').onclick = () => { if (bike.on) bike.disconnect(); else { state.v = 0; bike.connect(); } };
+const power = () => bike.on ? bike.power : state.watts;
+const cadence = () => bike.on ? bike.cadence : state.playing ? 82 : 0;
 function update(dt) {
   follow();
   if (state.playing && !holding) {
-    const slope = Math.atan(gradeAt(state.s) / 100), m = state.watts ? 83 : 83;
-    const force = state.watts * 0.97 / Math.max(state.v, 2) - m * 9.81 * (Math.sin(slope) + 0.004 * Math.cos(slope)) - 0.5 * 1.03 * 0.32 * state.v ** 2;
+    const slope = Math.atan(gradeAt(state.s) / 100), m = 83;
+    const force = power() * 0.97 / Math.max(state.v, 2) - m * 9.81 * (Math.sin(slope) + 0.004 * Math.cos(slope)) - 0.5 * 1.03 * 0.32 * state.v ** 2;
     state.v = clamp(state.v + force / m * dt, 0, 19);
-    state.s += state.v * dt; rolled += state.v * dt; crank += 82 / 60 * Math.PI * 2 * dt; time += dt;
+    state.s += state.v * dt; rolled += state.v * dt; crank += cadence() / 60 * Math.PI * 2 * dt; time += dt;
     if (state.s > END) state.s = START;
   }
+  bike.grade = state.playing && !holding ? gradeAt(state.s + 8) * feel / 100 : 0;
   const at = clamp(state.s - sec.offset, 0, sec.world.road.length - 18);
   sec.world.road.at(at, 1.7, here);
   sec.world.road.at(at + 17, 1.55, look);
@@ -258,9 +272,9 @@ function update(dt) {
 function hud() {
   fit();
   const speed = (state.playing ? state.v * 3.6 : 0).toFixed(0), grade = gradeAt(state.s).toFixed(0), km = (state.s / 1000).toFixed(2);
-  $('spd').textContent = speed; $('pow').textContent = state.watts; $('grd').textContent = grade; $('dst').textContent = km;
+  $('spd').textContent = speed; $('pow').textContent = power(); $('grd').textContent = grade; $('dst').textContent = km;
   $('perf').textContent = `${backend} · ${fps ? fps.toFixed(0) + ' fps' : '…'} · ${renderer.domElement.width}×${renderer.domElement.height}`;
-  cockpit.show({ watts: state.watts, speed, grade, cadence: state.playing ? 82 : 0, km });
+  cockpit.show({ watts: power(), speed, grade, cadence: cadence(), km });
 }
 $('look').textContent = DAY ? 'Evening light' : 'Day light';
 $('look').onclick = () => { const u = new URL(location.href); if (DAY) u.searchParams.delete('look'); else u.searchParams.set('look', 'day'); u.searchParams.set('s', Math.round(state.s)); location.href = u; };

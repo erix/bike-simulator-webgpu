@@ -11,7 +11,7 @@ canvas{display:block;touch-action:none}
 #hud{top:12px;font-variant-numeric:tabular-nums}
 #hud b{font-size:19px;margin-right:2px}
 #hud span{margin-right:12px}
-#bar{bottom:12px;display:flex;gap:10px;align-items:center}
+#bar{bottom:12px;right:12px;width:max-content;max-width:calc(100% - 48px);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 button{font:inherit;color:#fff;background:rgba(255,255,255,.16);border:0;border-radius:7px;padding:5px 11px}
 #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#1a222e;white-space:pre-wrap;padding:24px;text-align:center}
 #msg[hidden],.clean #hud,.clean #bar{display:none}
@@ -20,11 +20,11 @@ button{font:inherit;color:#fff;background:rgba(255,255,255,.16);border:0;border-
 </head>
 <body>
 <div id="hud"><div><span><b id="spd">0</b>km/h</span><span><b id="pow">0</b>W</span><span><b id="grd">0</b>%</span><span><b id="dst">0</b>km</span></div><div id="perf" style="opacity:.75"></div></div>
-<div id="bar"><button id="play">Pause</button><button id="view">First person</button><button id="look">Day light</button><label><span id="wl">250 W</span> <input id="watts" type="range" min="80" max="500" step="10" value="250"></label></div>
+<div id="bar"><button id="play">Pause</button><button id="bike">Connect bike</button><button id="view">First person</button><button id="look">Day light</button><label id="demo"><span id="wl">250 W</span> <input id="watts" type="range" min="80" max="500" step="10" value="250"></label><label id="feelBox" hidden><span id="fl">Gradient feel 100%</span> <input id="feel" type="range" min="30" max="100" step="5" value="100"></label><span id="bikeStatus"></span></div>
 <div id="credit">Aerial photo and elevation © Autonomous Province of Bolzano (CC BY 4.0 / CC0) · Map © OpenStreetMap contributors (ODbL) · Sky, models, textures: Poly Haven (CC0) · Elevation beyond the fine data: Terrain Tiles (EU-DEM, Copernicus)</div>
 <div id="msg">Loading…</div>
-<script type="importmap">{"imports":{"three":"./vendor/build/three.webgpu.min.js","three/webgpu":"./vendor/build/three.webgpu.min.js","three/tsl":"./vendor/build/three.tsl.min.js","three/addons/":"./vendor/examples/jsm/","./js/buildings.js":"./js/buildings.js?v=8","./js/common.js":"./js/common.js?v=8","./js/daylight.js":"./js/daylight.js?v=8","./js/fartrees.js":"./js/fartrees.js?v=8","./js/corvara.js":"./js/corvara.js?v=8","./js/impostor.js":"./js/impostor.js?v=8","./js/avatar.js":"./js/avatar.js?v=8","./js/main.js":"./js/main.js?v=8","./js/rider.js":"./js/rider.js?v=8","./js/road.js":"./js/road.js?v=8","./js/streetstyles.js":"./js/streetstyles.js?v=8","./js/terrain.js":"./js/terrain.js?v=8","./js/veg.js":"./js/veg.js?v=8"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/build/three.webgpu.min.js","three/webgpu":"./vendor/build/three.webgpu.min.js","three/tsl":"./vendor/build/three.tsl.min.js","three/addons/":"./vendor/examples/jsm/","./js/buildings.js":"./js/buildings.js?v=10","./js/common.js":"./js/common.js?v=10","./js/daylight.js":"./js/daylight.js?v=10","./js/fartrees.js":"./js/fartrees.js?v=10","./js/corvara.js":"./js/corvara.js?v=10","./js/impostor.js":"./js/impostor.js?v=10","./js/avatar.js":"./js/avatar.js?v=10","./js/bike.js":"./js/bike.js?v=10","./js/main.js":"./js/main.js?v=10","./js/rider.js":"./js/rider.js?v=10","./js/road.js":"./js/road.js?v=10","./js/streetstyles.js":"./js/streetstyles.js?v=10","./js/terrain.js":"./js/terrain.js?v=10","./js/veg.js":"./js/veg.js?v=10"}}</script>
 <script>addEventListener('error',e=>{const m=document.getElementById('msg');m.hidden=false;m.textContent+='\n'+(e.message||'Could not load '+(e.target.src||e.target.href))},true);addEventListener('unhandledrejection',e=>{const m=document.getElementById('msg');m.hidden=false;m.textContent+='\n'+(e.reason&&e.reason.stack||e.reason)});</script>
-<script type="module" src="./js/main.js?v=8"></script>
+<script type="module" src="./js/main.js?v=10"></script>
 </body>
 </html>

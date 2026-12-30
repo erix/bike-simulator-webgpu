@@ -13,11 +13,15 @@ Address options: `?s=1600` start point, `?still` paused, `?plain` no anti-aliasi
 
 ## The full loop
 
-The page rides all five legs (53.5 km), cut into 34 sections of 1.6 km. The next one is built in the background while you ride, and only one or two are in memory. `?s=` is metres round the loop; `?leg=valparola&s=500` is metres into a leg. There is no smart bike connection yet.
+The page rides all five legs (53.5 km), cut into 34 sections of 1.6 km. The next one is built in the background while you ride, and only one or two are in memory. `?s=` is metres round the loop; `?leg=valparola&s=500` is metres into a leg. 
 
 The section data (about 450 MB) is not in the repo. With the old simulator checked out beside this folder, build it with `node build/loop-fetch.mjs` (from the Province of Bolzano) and then `node build/loop-pack.mjs <leg>` for each of campolongo, livinallongo, falzarego, valparola and labadia.
 
 The province's 0.5 m heights cover only the first 3 km of Campolongo, the end of Valparola and La Villa to Corvara. Elsewhere in South Tyrol the ground is at 10 m; on the Veneto side it is coarser still, with drawn meadow where there is no aerial photo.
+
+## The smart bike
+
+**Connect bike** takes a Wahoo KICKR (or another bike that speaks Wahoo Direct Connect) over the home network, not Bluetooth, so it works in any browser. The page's server relays it (`bike.py`, macOS only: it finds the bike with `dns-sd`). The bike's power sets your speed, its cadence turns the legs, and it gets the road's gradient; it goes flat when you pause, and is let go if the page stops asking for 30 s. Close other apps that hold the bike first.
 
 ## Screenshots
 
