@@ -34,7 +34,7 @@ export function makeFarTrees(scene, world, photo) {
     const mesh = new THREE.InstancedMesh(cone, material, list.length);
     list.forEach(([x, y, z, tall, shade], i) => {
       mesh.setMatrixAt(i, m.makeScale(tall, tall, tall).setPosition(x, y, z));
-      mesh.setColorAt(i, colour.setRGB(0.022 + shade * 0.022, 0.055 + shade * 0.035, 0.028 + shade * 0.012));
+      mesh.setColorAt(i, colour.setRGB(0.11 + shade * 0.07, 0.23 + shade * 0.1, 0.09 + shade * 0.03));
     });
     mesh.computeBoundingSphere(); mesh.receiveShadow = true;
     scene.add(mesh);

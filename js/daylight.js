@@ -45,7 +45,7 @@ export function daylight(scene, renderer, sun, sunDir, world) {
   const env = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
   env.mapping = THREE.EquirectangularReflectionMapping; env.magFilter = env.minFilter = THREE.LinearFilter; env.needsUpdate = true;
   scene.environment = env;
-  scene.environmentIntensity = 1.25;
+  scene.environmentIntensity = 1.8;
 
   sun.colorNode = vec3(1.0, 0.82, 0.57).mul(5.4).mul(world.light.terrain);
 
@@ -55,5 +55,5 @@ export function daylight(scene, renderer, sun, sunDir, world) {
   scene.fogNode = fog(vec3(0.27, 0.4, 0.62), float(1).sub(exp(depth.negate())).min(0.8));
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 0.6;
 }

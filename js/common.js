@@ -81,7 +81,9 @@ export async function loadWorld() {
   };
   // light shining through needles and grass: orange from a low sun, a faint yellow-green by day
   const backlight = DAY ? vec3(0.22, 0.26, 0.08) : vec3(1.0, 0.63, 0.25);
-  return { backlight, info, map, height, surveyed, peaks, canopy, road, fine, box, near, far, light };
+  // by day the spruces are a lighter green and never fall to black, as in the Unreal version
+  const foliage = DAY ? vec3(2.3, 2.7, 1.9) : vec3(1), fill = DAY ? 0.6 : 0;
+  return { foliage, fill, backlight, info, map, height, surveyed, peaks, canopy, road, fine, box, near, far, light };
 }
 // materials of things standing on or lying on the ground also take the baked tree and roof shadows
 export function grounded(m, world) {

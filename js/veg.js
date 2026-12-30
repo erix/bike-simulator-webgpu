@@ -71,10 +71,10 @@ export async function makeTrees(scene, world, sun) {
   // dark blue-green spruce, and here and there a lighter larch
   const green = mix(mix(vec3(0.55, 0.78, 0.66), vec3(0.95, 1.0, 0.62), idata.y), vec3(1.7, 1.6, 0.7), idata.y.greaterThan(0.93).select(float(1), float(0)));
   const col = t.rgb.mul(green);
-  card.colorNode = col; card.opacityNode = t.a; card.alphaTest = 0.45; card.alphaToCoverage = true;
+  card.colorNode = col.mul(world.foliage); card.opacityNode = t.a; card.alphaTest = 0.45; card.alphaToCoverage = true;
   const n = texture(baked.normal, at).xyz.mul(2).sub(1);
   card.normalNode = transformNormalToView(normalize(right.mul(mix(n.x, n.x.negate(), idata.w)).add(vec3(0, n.y, 0)).add(front.mul(n.z))));
-  card.emissiveNode = col.mul(world.backlight).mul(glow).mul(idata.x).mul(world.light.terrain);
+  card.emissiveNode = col.mul(world.fill).add(col.mul(world.backlight).mul(glow).mul(idata.x).mul(world.light.terrain));
   card.receivedShadowNode = Fn(([shadow]) => shadow.mul(idata.x));
 
   const quad = new THREE.BufferGeometry(); // a spruce's outline, not a rectangle: the empty corners would still cost

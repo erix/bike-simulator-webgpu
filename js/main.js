@@ -116,6 +116,7 @@ cockpit.traverse(o => { o.receiveShadow = false; });
 
 // Smooth edges, a touch of glow, then the film curve. Edges are smoothed within each frame (4x multisampling):
 // smoothing over several frames (?taa, with motion blur) made the forest flicker and left ghost trees in the sky.
+const grade = { lift: uniform(0.12), gain: uniform(0.88), sat: uniform(1.18), gamma: uniform(1.3) };
 function pipeline(mode) {
   const P = new THREE.RenderPipeline(renderer), scenePass = pass(scene, camera, { samples: mode === 'msaa' ? 4 : 0 });
   let colour = scenePass.getTextureNode('output');
@@ -137,7 +138,9 @@ function pipeline(mode) {
   const corner = screenUV.sub(0.5).dot(screenUV.sub(0.5));
   P.outputColorTransform = false;
   const warm = DAY ? vec3(1.04, 1.0, 0.92) : vec3(1);
-  P.outputNode = vec4(saturation(film.rgb.mul(warm).pow(vec3(DAY ? 1.02 : 1.12)), DAY ? 1.18 : 1.3).mul(float(1).sub(corner.mul(DAY ? 0.25 : 0.3))), 1);
+  // by day: blacks lifted and whites held back, for the Unreal version's gentle contrast
+  const lift = DAY ? grade.lift : float(0), gain = DAY ? grade.gain : float(1), sat = DAY ? grade.sat : float(1.3);
+  P.outputNode = vec4(saturation(film.rgb.mul(warm).pow(vec3(DAY ? grade.gamma : float(1.12))), sat).mul(gain).add(lift).mul(float(1).sub(corner.mul(DAY ? 0.25 : 0.3))), 1);
   return P;
 }
 const post = pipeline(q.has('plain') ? 'plain' : q.has('taa') ? 'taa' : 'msaa');
@@ -222,7 +225,7 @@ renderer.setAnimationLoop(now => {
 });
 hud();
 window.drive = {
-  state, renderer, scene, camera, world, backend, info: { trees: trees.count, farTrees, modelled: trees.modelled, grass: meadow.count, skySun: world.skySun },
+  grade, state, renderer, scene, camera, world, backend, info: { trees: trees.count, farTrees, modelled: trees.modelled, grass: meadow.count, skySun: world.skySun },
   jump: s => { state.s = s; },
   // draw exactly n frames of riding and stop, to look at one of them
   // how much the upper half of the picture changes from frame to frame: flicker, when the ride stands still
