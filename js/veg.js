@@ -21,6 +21,7 @@ function patch(scene, base, mat, list, cast) {
 }
 
 let firFiles, firCards;
+const keep = t => { t.userData.shared = true; return t; }; // outlives the section that first used it
 export async function makeTrees(scene, world, sun) {
   const q = new URLSearchParams(location.search);
   const rnd = rng(23), road = world.road;
@@ -44,7 +45,7 @@ export async function makeTrees(scene, world, sun) {
   // the model, for trees beside the road
   const { parts, bin, maps } = await (firFiles ||= (async () => ({
     parts: await (await fetch('./assets/fir/fir.json', { cache: 'no-cache' })).json(), bin: await (await fetch('./assets/fir/fir.bin', { cache: 'no-cache' })).arrayBuffer(),
-    maps: await Promise.all([get('./assets/fir/twigs_diff.jpg'), get('./assets/fir/twigs_nor_gl.jpg', false), get('./assets/fir/branches_diff.jpg'), get('./assets/fir/branches_nor_gl.jpg', false)]) }))());
+    maps: (await Promise.all([get('./assets/fir/twigs_diff.jpg'), get('./assets/fir/twigs_nor_gl.jpg', false), get('./assets/fir/branches_diff.jpg'), get('./assets/fir/branches_nor_gl.jpg', false)])).map(keep) }))());
   const [twigs, twigsN, wood, woodN] = maps;
   for (const t of [twigs, twigsN, wood, woodN]) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; }
   const needleMat = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide, roughness: 1, specularIntensity: 0 });
@@ -131,7 +132,8 @@ export async function makeTrees(scene, world, sun) {
   };
 }
 
-export async function makeGrass(scene, world, photo, sun) {
+let grassFiles;
+async function loadGrass() {
   const loader = new THREE.TextureLoader();
   const pics = await Promise.all(['large_b', 'mid_a', 'tall_a'].map(n => loader.loadAsync(`./assets/tex/grass_${n}.png`)));
   // a few clumps side by side make one tuft, on two crossed planes
@@ -153,6 +155,10 @@ export async function makeGrass(scene, world, photo, sun) {
   gltf.scene.traverse(o => { const k = pick.findIndex(p => o.name.includes(p)); if (o.isMesh && k >= 0) shapes[k] = o.geometry; });
   const bladeMap = await gltf.parser.getDependency('texture', 0);
 
+  return { tuftMap: keep(tuftMap), tuft, shapes, bladeMap: keep(bladeMap) };
+}
+export async function makeGrass(scene, world, photo, sun) {
+  const { tuftMap, tuft, shapes, bladeMap } = await (grassFiles ||= loadGrass()); // the same for every section
   const toEye = normalize(positionWorld.sub(cameraPosition));
   const lowSun = pow(dot(toEye, vec3(sun.x, sun.y, sun.z)).max(0), 5).mul(1.2).add(0.05);
   // tinted towards the colour of the ground photo underneath, so the clumps belong to the meadow

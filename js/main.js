@@ -17,13 +17,23 @@ import { makeCockpit } from './rider.js';
 
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
 const say = async t => { $('msg').textContent = t; await new Promise(r => setTimeout(r, 20)); };
-// the leg ridden, cut into sections of which only one or two are in memory (build/loop-pack.mjs)
+// the loop: five legs, each cut into sections of which only one or two are in memory (build/loop-pack.mjs).
+// A leg's road runs on 250 m into the next one; the next takes over where that run-on begins
 const index = await (await fetch('./data/loop/index.json', { cache: 'no-cache' })).json();
-const LEG = index[q.get('leg')] ? q.get('leg') : 'campolongo';
-const { length: LENGTH, span: SPAN, back: BACK, count: SECTIONS } = index[LEG];
-const START = 12, END = LENGTH - 20;
-const sectionOf = s => clamp(Math.floor(s / SPAN), 0, SECTIONS - 1);
-const state = { s: clamp(+q.get('s') || START, START, END), v: 4, playing: !q.has('still'), watts: 250, yaw: +q.get('yaw') || 0 };
+const ORDER = ['campolongo', 'livinallongo', 'falzarego', 'valparola', 'labadia'].filter(l => index[l]), RUN_ON = 250;
+const SECTIONS = [], legStart = {};
+let LENGTH = 0;
+for (const leg of ORDER) {
+  const { length, span } = index[leg], own = length - RUN_ON;
+  legStart[leg] = LENGTH;
+  for (let n = 0; n * span < own; n++) SECTIONS.push({ leg, n, from: LENGTH + n * span });
+  LENGTH += own;
+}
+const START = 12, END = LENGTH - 2;
+const sectionOf = s => Math.max(0, SECTIONS.findLastIndex(e => e.from <= s));
+// ?s= metres round the loop, or with ?leg= metres into that leg
+const wanted = (legStart[q.get('leg')] || 0) + (+q.get('s') || START);
+const state = { s: clamp(wanted, START, END), v: 4, playing: !q.has('still'), watts: 250, yaw: +q.get('yaw') || 0 };
 
 if (!navigator.gpu) await say('This browser has no WebGPU; trying WebGL 2 instead…');
 const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: q.has('webgl') });
@@ -37,7 +47,7 @@ renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = +q.get('exp') || 1.2;
 document.body.prepend(renderer.domElement);
 
-const sunInfo = (await (await fetch(`./data/loop/${LEG}-0/${DAY ? 'day' : 'world'}.json`, { cache: 'no-cache' })).json()).sun;
+const sunInfo = (await (await fetch(`./data/loop/${ORDER[0]}-0/${DAY ? 'day' : 'world'}.json`, { cache: 'no-cache' })).json()).sun;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.3, 40000);
 const az = sunInfo.azimuth * Math.PI / 180, el = sunInfo.elevation * Math.PI / 180;
@@ -94,14 +104,15 @@ if (DAY) daylight(scene, renderer, sun, sunDir, { light });
 
 await say('Laying out the ground and photos…');
 const loader = new THREE.TextureLoader();
-const load = async (f, srgb = true) => { const t = await loader.loadAsync('./assets/tex/' + f); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; return t; };
+const load = async (f, srgb = true) => { const t = await loader.loadAsync('./assets/tex/' + f); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; t.userData.shared = true; return t; };
 const [asphalt, asphaltNor, grass, gravel, rock, plaster, roof, planks] = await Promise.all([load('asphalt_diff.jpg'), load('asphalt_nor.jpg', false), load('sparse_grass_diff.jpg'), load('gravel_stones_diff.jpg'), load('rock_face_03_diff.jpg'), load('plaster_diff.jpg'), load('roof_diff.jpg'), load('planks_diff.jpg')]);
 const mean = t => { const d = pixels(t.image, 64, 64), m = [0, 0, 0], c = new THREE.Color(); for (let i = 0; i < d.length; i += 4) { c.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace); m[0] += c.r; m[1] += c.g; m[2] += c.b; } return new THREE.Vector3(...m).divideScalar(d.length / 4); };
 const gm = mean(grass), tex = { asphalt, asphaltNor, grass, gravel, rock, plaster, roof, planks, grassMean: vec3(gm.x, gm.y, gm.z) };
 // ---------- one section of the leg: its ground, road, houses, trees and grass in a group of their own ----------
-async function buildSection(n, tell = async () => {}) {
+async function buildSection(k, tell = async () => {}) {
+  const { leg, n, from } = SECTIONS[k];
   await tell('Reading the measured ground…');
-  const world = await loadWorld(LEG, n), group = new THREE.Group();
+  const world = await loadWorld(leg, n), group = new THREE.Group();
   await tell('Laying out the ground and photos…');
   const { sharp, mid, wide } = await makeTerrain(group, world, tex, renderer);
   const farTrees = DAY ? await makeFarTrees(group, world, wide) : 0;
@@ -113,7 +124,7 @@ async function buildSection(n, tell = async () => {}) {
   await tell('Planting trees and grass…');
   const trees = await makeTrees(group, world, sunDir);
   const meadow = await makeGrass(group, world, sharp, sunDir);
-  return { n, world, group, trees, meadow, village, atlases: [sharp.t, mid.t, wide.t], farTrees, offset: n * SPAN - world.info.start };
+  return { k, from, world, group, trees, meadow, village, atlases: [sharp.t, mid.t, wide.t], farTrees, offset: from - world.info.start };
 }
 const nor = f => load(f, false), pic = t => ({ t, img: t.image });
 const surface = async (map, file) => ({ map, normal: file && await nor(file) });
@@ -125,7 +136,9 @@ const houseTex = {
 
 let sec, next = null, holding = false;
 function drop(old) {
-  old.group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose(); if (o.isInstancedMesh) o.dispose(); });
+  const own = new Set(); // pictures drawn for this section's houses and signs
+  old.group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const t of [m.map, m.normalMap, m.emissiveMap]) if (t && !t.userData.shared) own.add(t); m.dispose(); } if (o.isInstancedMesh) o.dispose(); });
+  for (const t of own) t.dispose();
   for (const t of [...old.atlases, ...old.world.lightTextures]) t.dispose();
 }
 function show(made) {
@@ -135,21 +148,21 @@ function show(made) {
   scene.add(sec.group);
 }
 // build a section out of sight, a few milliseconds at a time, and have the graphics card ready for it
-function prepare(n) {
-  if (next && (next.n === n || !next.done)) return;
+function prepare(k) {
+  if (next && (next.k === k || !next.done)) return;
   if (next) drop(next.done);
-  const job = next = { n, done: null };
-  buildSection(n).then(async made => { await renderer.compileAsync(made.group, camera, scene); job.done = made; })
+  const job = next = { k, done: null };
+  buildSection(k).then(async made => { await renderer.compileAsync(made.group, camera, scene); job.done = made; })
     .catch(e => { console.error(e); setTimeout(() => { if (next === job) next = null; }, 5000); });
 }
 // which section should be on screen: the next one takes over when ready; until then the old one's run-on serves
 function follow() {
   const want = sectionOf(state.s);
   holding = false;
-  if (want !== sec.n) {
-    if (next?.n === want && next.done) { const made = next.done; next = null; show(made); }
+  if (want !== sec.k) {
+    if (next?.k === want && next.done) { const made = next.done; next = null; show(made); }
     else { prepare(want); const at = state.s - sec.offset; holding = at < 8 || at > sec.world.road.length - 30; }
-  } else if (state.s - sec.n * SPAN > SPAN * 0.3 && SECTIONS > 1) prepare((sec.n + 1) % SECTIONS);
+  } else if (state.s - sec.from > 500) prepare((sec.k + 1) % SECTIONS.length);
   $('msg').hidden = !holding;
   if (holding) $('msg').textContent = 'Loading the next stretch…';
 }
@@ -272,7 +285,7 @@ renderer.setAnimationLoop(now => {
 hud();
 window.drive = {
   grade, state, renderer, scene, camera, backend,
-  get world() { return sec.world; }, get section() { return sec.n; }, get ready() { return next?.done ? next.n : null; },
+  get world() { return sec.world; }, get section() { return sec.k; }, get ready() { return next?.done ? next.k : null; }, sections: SECTIONS,
   get info() { return { trees: sec.trees.count, farTrees: sec.farTrees, modelled: sec.trees.modelled, grass: sec.meadow.count, skySun }; },
   jump: s => { state.s = s; },
   // draw exactly n frames of riding and stop, to look at one of them
