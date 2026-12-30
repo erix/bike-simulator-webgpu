@@ -1,7 +1,7 @@
 // Ground meshes and their material: aerial photos where near, colour by height and slope far off.
 import * as THREE from 'three';
 import { texture, positionWorld, normalWorld, cameraPosition, vec2, vec3, float, mix, smoothstep, bumpMap, saturation, mx_noise_float, normalGeometry, transformNormalToView, normalize } from 'three/tsl';
-import { clamp, smooth, lerp, image, grounded } from './common.js';
+import { clamp, smooth, lerp, image, grounded, DAY } from './common.js';
 
 // the province's photo is plain white outside its border: make that clear, so the ground's own colour shows
 async function keyed(img) {
@@ -90,6 +90,11 @@ export async function makeTerrain(scene, world, tex, renderer) {
     lay(sharp, 1.2, cliff.mul(0.85).oneMinus());
     // the photo's pale scree glares like snow in this low light: warm and darken only the brightest of it
     if (!near) col = col.mul(mix(vec3(1), vec3(0.72, 0.64, 0.52), smoothstep(0.22, 0.45, col.g).mul(smoothstep(2000, 2200, P.y)).mul(smoothstep(0.6, 0.9, up))));
+    // by day the high rock is pale grey dolomite, not the tan the evening sun suits
+    if (!near && DAY) {
+      const stony = smoothstep(2080, 2260, P.y).mul(smoothstep(0.0, 0.03, col.g.sub(col.r.max(col.b))).oneMinus());
+      col = mix(col, saturation(col, 0.35).mul(vec3(0.95, 0.98, 1.05)), stony.mul(0.85));
+    }
     // in Corvara the photo's bare yards, car parks and paths read as snow in this light: turn what is not green to meadow
     // (only the valley floor where the village stands: the rock of Sassongher behind it must stay pale)
     const village = smoothstep(2880, 2980, P.z.negate()).mul(smoothstep(4800, 5200, P.z.negate()).oneMinus()).mul(smoothstep(1660, 1730, P.y).oneMinus()).mul(smoothstep(900, 1200, P.x.sub(50).abs()).oneMinus());
@@ -214,5 +219,5 @@ export async function makeTerrain(scene, world, tex, renderer) {
   ring(N.x0, N.y0, nx1, ny1, 512, 12, [B.x0, B.y0, bx1, by1]);
   const F = world.far;
   ring(F.x0, F.y0, F.x0 + (F.w - 1) * F.step, F.y0 + (F.h - 1) * F.step, 2048, 56, [N.x0, N.y0, nx1, ny1]);
-  return { sharp };
+  return { sharp, wide };
 }

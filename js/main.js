@@ -7,6 +7,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { loadWorld, pixels, clamp, DAY } from './common.js';
 import { daylight } from './daylight.js';
+import { makeFarTrees } from './fartrees.js';
 import { makeTerrain } from './terrain.js';
 import { makeRoad } from './road.js';
 import { makeHouses } from './buildings.js';
@@ -91,7 +92,8 @@ const load = async (f, srgb = true) => { const t = await loader.loadAsync('./ass
 const [asphalt, asphaltNor, grass, gravel, rock, plaster, roof, planks] = await Promise.all([load('asphalt_diff.jpg'), load('asphalt_nor.jpg', false), load('sparse_grass_diff.jpg'), load('gravel_stones_diff.jpg'), load('rock_face_03_diff.jpg'), load('plaster_diff.jpg'), load('roof_diff.jpg'), load('planks_diff.jpg')]);
 const mean = t => { const d = pixels(t.image, 64, 64), m = [0, 0, 0], c = new THREE.Color(); for (let i = 0; i < d.length; i += 4) { c.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace); m[0] += c.r; m[1] += c.g; m[2] += c.b; } return new THREE.Vector3(...m).divideScalar(d.length / 4); };
 const gm = mean(grass), tex = { asphalt, asphaltNor, grass, gravel, rock, plaster, roof, planks, grassMean: vec3(gm.x, gm.y, gm.z) };
-const { sharp } = await makeTerrain(scene, world, tex, renderer);
+const { sharp, wide } = await makeTerrain(scene, world, tex, renderer);
+const farTrees = DAY ? makeFarTrees(scene, world, wide) : 0;
 makeRoad(scene, world, tex);
 let village;
 {
@@ -220,7 +222,7 @@ renderer.setAnimationLoop(now => {
 });
 hud();
 window.drive = {
-  state, renderer, scene, camera, world, backend, info: { trees: trees.count, modelled: trees.modelled, grass: meadow.count, skySun: world.skySun },
+  state, renderer, scene, camera, world, backend, info: { trees: trees.count, farTrees, modelled: trees.modelled, grass: meadow.count, skySun: world.skySun },
   jump: s => { state.s = s; },
   // draw exactly n frames of riding and stop, to look at one of them
   // how much the upper half of the picture changes from frame to frame: flicker, when the ride stands still
