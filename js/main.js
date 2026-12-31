@@ -216,15 +216,19 @@ let time = 0, crank = 0, last = performance.now(), frames = 0, since = performan
 // with a bike connected its pedals give the power and cadence, and the road gives it its slope
 const bike = new NetBike(() => {
   $('bike').textContent = bike.on ? 'Disconnect bike' : 'Connect bike';
-  $('bikeStatus').textContent = bike.on || bike.status !== 'Not connected' ? bike.status : '';
+  tellBike();
   $('demo').hidden = bike.on; $('feelBox').hidden = !bike.control;
 });
+function tellBike() {
+  const slope = !bike.control ? '' : state.playing ? ` · slope ${bike.grade.toFixed(1)}%` : ' · paused, bike is flat';
+  $('bikeStatus').textContent = bike.on || bike.status !== 'Not connected' ? bike.status + slope : '';
+}
 let feel = +q.get('feel') || 100; // per cent of the true gradient that the bike is given
 $('feel').value = feel;
 $('feel').oninput = e => { feel = +e.target.value; $('fl').textContent = `Gradient feel ${feel}%`; };
-$('bike').onclick = () => { if (bike.on) bike.disconnect(); else { state.v = 0; bike.connect(); } };
+$('bike').onclick = () => { if (bike.on) bike.disconnect(); else { state.v = 0; ride(true); bike.connect(); } };
 const power = () => bike.on ? bike.power : state.watts;
-const cadence = () => bike.on ? bike.cadence : state.playing ? 82 : 0;
+const cadence = () => bike.on ? bike.cadence || (bike.power > 0 ? 80 : 0) : state.playing ? 82 : 0; // legs turn with any power
 function update(dt) {
   follow();
   if (state.playing && !holding) {
@@ -235,6 +239,7 @@ function update(dt) {
     if (state.s > END) state.s = START;
   }
   bike.grade = state.playing && !holding ? gradeAt(state.s + 8) * feel / 100 : 0;
+  bike.ride = { playing: state.playing, speed: Math.round(state.v * 36) / 10, at: Math.round(state.s) };
   const at = clamp(state.s - sec.offset, 0, sec.world.road.length - 18);
   sec.world.road.at(at, 1.7, here);
   sec.world.road.at(at + 17, 1.55, look);
@@ -281,7 +286,9 @@ $('look').onclick = () => { const u = new URL(location.href); if (DAY) u.searchP
 const viewName = () => { $('view').textContent = eyes ? 'Follow rider' : 'First person'; };
 $('view').onclick = () => { eyes = !eyes; viewName(); update(0); };
 viewName();
-$('play').onclick = () => { state.playing = !state.playing; $('play').textContent = state.playing ? 'Pause' : 'Ride'; };
+function ride(on) { state.playing = on; $('play').textContent = on ? 'Pause' : 'Ride'; }
+$('play').onclick = () => ride(!state.playing);
+ride(state.playing);
 $('watts').oninput = e => { state.watts = +e.target.value; $('wl').textContent = state.watts + ' W'; };
 addEventListener('keydown', e => { if (e.key === 'c') $('view').click(); if (e.key === 'h') document.body.classList.toggle('clean'); if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowRight') state.s = Math.min(END, state.s + 100); if (e.key === 'ArrowLeft') state.s = Math.max(START, state.s - 100); });
 let drag = null;

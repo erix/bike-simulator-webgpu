@@ -4,14 +4,14 @@ const client = Math.random().toString(36).slice(2);
 
 export class NetBike {
   constructor(onChange) {
-    Object.assign(this, { on: false, connected: false, control: false, power: 0, cadence: 0, status: '', grade: 0, onChange, at: 0, busy: false });
+    Object.assign(this, { on: false, connected: false, control: false, power: 0, cadence: 0, status: '', grade: 0, ride: {}, onChange, at: 0, busy: false });
     setInterval(() => { if (this.on) this.ask(); }, 300);
     addEventListener('pagehide', () => { if (this.on) this.send({ disconnect: true }, true); });
   }
   send(more, keepalive = false) {
     // a page that is out of sight does not steer the bike uphill
     const grade = document.hidden ? 0 : this.grade;
-    return fetch('./bike', { method: 'POST', keepalive, headers: { 'X-Bike': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ client, grade, ...more }), signal: AbortSignal.timeout(3000) });
+    return fetch('./bike', { method: 'POST', keepalive, headers: { 'X-Bike': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ client, grade, ride: this.ride, ...more }), signal: AbortSignal.timeout(3000) });
   }
   async ask(more = {}) {
     if (this.busy && !more.connect && !more.disconnect) return;

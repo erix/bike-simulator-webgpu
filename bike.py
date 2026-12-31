@@ -64,6 +64,7 @@ class Bike:
         self.status, self.connected, self.control = 'Not connected', False, False
         self.power, self.cadence, self.data_at = 0, 0, 0.0
         self.thread = None
+        self.noted = 0.0
 
     def request(self, ask):
         """One call from a page: {client, connect, disconnect, grade}."""
@@ -78,6 +79,9 @@ class Bike:
                 self.seen = time.time()
                 if isinstance(ask.get('grade'), (int, float)):
                     self.grade = max(-20.0, min(20.0, float(ask['grade'])))
+                if self.connected and self.seen - self.noted >= 5:  # for finding faults afterwards
+                    self.noted = self.seen
+                    print('bike: %s W %s rpm, slope %.1f%%, page %s' % (self.power, self.cadence, self.grade, ask.get('ride')), flush=True)
                 if ask.get('disconnect'):
                     self.wanted, self.status = False, 'Disconnecting'
             fresh = time.time() - self.data_at < 3
