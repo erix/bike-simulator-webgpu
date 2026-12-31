@@ -48,6 +48,8 @@ const nearDem = demGrid(scene.grids.near, `${LEG}_dem.png`), farDem = demGrid(sc
 const grid = (g, x, y) => { const px = Math.min(Math.max((x - g.x0) / g.step, 0), g.w - 1.001), py = Math.min(Math.max((y - g.y0) / g.step, 0), g.h - 1.001), i = px | 0, j = py | 0, fx = px - i, fy = py - j, k = j * g.w + i;
   return (g.v[k] * (1 - fx) + g.v[k + 1] * fx) * (1 - fy) + (g.v[k + g.w] * (1 - fx) + g.v[k + g.w + 1] * fx) * fy; };
 const coarse = (x, y) => grid(x > nearDem.x0 && y > nearDem.y0 && x < nearDem.x0 + (nearDem.w - 1) * nearDem.step && y < nearDem.y0 + (nearDem.h - 1) * nearDem.step ? nearDem : farDem, x, y);
+mkdirSync(root + 'data/loop', { recursive: true }); // neither folder is in the repo
+mkdirSync(root + 'img', { recursive: true });
 const OFFSET = JSON.parse(readFileSync(root + 'data/world.json')).offset; // old heights to surveyed ones, measured on the first stretch
 
 // the province's 250 m height tiles; 0 where it has none
