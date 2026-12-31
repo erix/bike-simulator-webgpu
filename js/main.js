@@ -26,9 +26,9 @@ const ORDER = ['campolongo', 'livinallongo', 'falzarego', 'valparola', 'labadia'
 const SECTIONS = [], legStart = {};
 let LENGTH = 0;
 for (const leg of ORDER) {
-  const { length, span } = index[leg], own = length - RUN_ON;
+  const { length, span, count } = index[leg], own = length - RUN_ON;
   legStart[leg] = LENGTH;
-  for (let n = 0; n * span < own; n++) SECTIONS.push({ leg, n, from: LENGTH + n * span });
+  for (let n = 0; n < count; n++) SECTIONS.push({ leg, n, from: LENGTH + n * span });
   LENGTH += own;
 }
 const START = 12, END = LENGTH - 2;
